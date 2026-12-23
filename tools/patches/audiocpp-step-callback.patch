@@ -1,0 +1,190 @@
+diff --git a/include/audiocpp.h b/include/audiocpp.h
+index 763f9067..81e8918e 100644
+--- a/include/audiocpp.h
++++ b/include/audiocpp.h
+@@ -1,4 +1,7 @@
+ /*
++ * Modified by Subtitld: AUDIOCPP_ERR_CANCELLED and
++ * audiocpp_session_set_step_callback.
++ *
+  * audiocpp.h — C ABI for embedding audio.cpp in-process.
+  *
+  * This is a thin facade over engine::runtime. It adds no behaviour of its own:
+@@ -76,7 +79,8 @@ typedef enum audiocpp_status {
+     AUDIOCPP_ERR_RUNTIME = 4,
+     AUDIOCPP_ERR_OUT_OF_MEMORY = 5,
+     AUDIOCPP_ERR_OUT_OF_RANGE = 6,
+-    AUDIOCPP_ERR_NOT_AVAILABLE = 7
++    AUDIOCPP_ERR_NOT_AVAILABLE = 7,
++    AUDIOCPP_ERR_CANCELLED = 8
+ } audiocpp_status;
+ 
+ /* Detail for the most recent failure on this thread. Read it immediately after
+@@ -309,6 +313,15 @@ AUDIOCPP_API audiocpp_status audiocpp_session_backend(const audiocpp_session * s
+ AUDIOCPP_API audiocpp_status audiocpp_session_prepare(audiocpp_session * session,
+                                                       const audiocpp_request * request);
+ 
++/* Called on the calling thread before each generated step of
++ * audiocpp_session_run, for families that report steps (Higgs Audio TTS: one
++ * per generated 40 ms audio frame, counted from 1, and from 1 again for each
++ * long-form chunk or retry). Return nonzero to stop the run, which then
++ * returns AUDIOCPP_ERR_CANCELLED. NULL removes the callback. */
++typedef int (*audiocpp_step_callback)(int64_t step, void * user_data);
++AUDIOCPP_API audiocpp_status audiocpp_session_set_step_callback(audiocpp_session * session,
++                                                                audiocpp_step_callback callback,
++                                                                void * user_data);
+ AUDIOCPP_API audiocpp_status audiocpp_session_run(audiocpp_session * session,
+                                                   const audiocpp_request * request,
+                                                   audiocpp_result ** out_result);
+diff --git a/include/engine/framework/runtime/step_hook.h b/include/engine/framework/runtime/step_hook.h
+new file mode 100644
+index 00000000..6d5daa04
+--- /dev/null
++++ b/include/engine/framework/runtime/step_hook.h
+@@ -0,0 +1,46 @@
++// Added by Subtitld (not part of upstream audio.cpp).
++// Copyright 2026 Subtitld contributors
++// SPDX-License-Identifier: Apache-2.0
++//
++// A per-thread hook that generation loops call once per generated step, so an
++// embedder can report progress and stop a run between two steps. The C API
++// installs it around audiocpp_session_run (audiocpp_session_set_step_callback).
++#pragma once
++
++#include <cstdint>
++#include <functional>
++#include <stdexcept>
++
++namespace engine::runtime {
++
++// Thrown out of a run when the step hook asks it to stop.
++class RunCancelled : public std::runtime_error {
++public:
++    RunCancelled() : std::runtime_error("cancelled") {}
++};
++
++// Returns true to stop the run.
++using StepHook = std::function<bool(int64_t step)>;
++
++inline thread_local const StepHook * t_step_hook = nullptr;
++
++// Called by a generation loop before each step; throws RunCancelled on a stop.
++inline void report_step(int64_t step) {
++    if (t_step_hook != nullptr && *t_step_hook && (*t_step_hook)(step)) {
++        throw RunCancelled();
++    }
++}
++
++// Installs `hook` on this thread for its lifetime.
++class ScopedStepHook {
++public:
++    explicit ScopedStepHook(const StepHook * hook) : previous_(t_step_hook) { t_step_hook = hook; }
++    ~ScopedStepHook() { t_step_hook = previous_; }
++    ScopedStepHook(const ScopedStepHook &) = delete;
++    ScopedStepHook & operator=(const ScopedStepHook &) = delete;
++
++private:
++    const StepHook * previous_;
++};
++
++} // namespace engine::runtime
+diff --git a/src/capi/audiocpp.cpp b/src/capi/audiocpp.cpp
+index 11806f8f..4e186d90 100644
+--- a/src/capi/audiocpp.cpp
++++ b/src/capi/audiocpp.cpp
+@@ -1,4 +1,7 @@
+ /*
++ * Modified by Subtitld: AUDIOCPP_ERR_CANCELLED and
++ * audiocpp_session_set_step_callback.
++ *
+  * C ABI facade over engine::runtime.
+  *
+  * This file adds no model behaviour. It handles:
+@@ -17,6 +20,7 @@
+ #include <ggml.h>
+ 
+ #include "engine/framework/runtime/task_vocabulary.h"
++#include "engine/framework/runtime/step_hook.h"
+ 
+ #include "engine/framework/debug/trace.h"
+ #include "engine/framework/core/backend.h"
+@@ -166,6 +170,9 @@ audiocpp_status guard(Fn && fn, audiocpp_status runtime_status = AUDIOCPP_ERR_RU
+     try {
+         g_last_error.clear();
+         return fn();
++    } catch (const rt::RunCancelled & e) {
++        g_last_error = e.what();
++        return AUDIOCPP_ERR_CANCELLED;
+     } catch (const std::bad_alloc & e) {
+         g_last_error = e.what();
+         return AUDIOCPP_ERR_OUT_OF_MEMORY;
+@@ -289,6 +296,8 @@ struct audiocpp_session {
+     std::unique_ptr<rt::IVoiceTaskSession> session;
+     rt::RunMode mode = rt::RunMode::Offline;
+     std::string family;
++    audiocpp_step_callback step_callback = nullptr;
++    void * step_user_data = nullptr;
+     bool has_backend_info = false;
+     std::string backend_name;
+     int backend_device = 0;
+@@ -447,6 +456,7 @@ const char * audiocpp_status_string(audiocpp_status status) {
+         case AUDIOCPP_ERR_OUT_OF_MEMORY: return "out of memory";
+         case AUDIOCPP_ERR_OUT_OF_RANGE: return "index out of range";
+         case AUDIOCPP_ERR_NOT_AVAILABLE: return "not available";
++        case AUDIOCPP_ERR_CANCELLED: return "cancelled";
+     }
+     return "unknown status";
+ }
+@@ -783,6 +793,17 @@ audiocpp_status audiocpp_session_prepare(audiocpp_session * session, const audio
+     });
+ }
+ 
++audiocpp_status audiocpp_session_set_step_callback(audiocpp_session * session,
++                                                   audiocpp_step_callback callback,
++                                                   void * user_data) {
++    if (session == nullptr) {
++        return fail(AUDIOCPP_ERR_INVALID_ARGUMENT, "session must be non-null");
++    }
++    session->step_callback = callback;
++    session->step_user_data = user_data;
++    return AUDIOCPP_OK;
++}
++
+ audiocpp_status audiocpp_session_run(audiocpp_session * session,
+                                      const audiocpp_request * request,
+                                      audiocpp_result ** out_result) {
+@@ -803,6 +824,10 @@ audiocpp_status audiocpp_session_run(audiocpp_session * session,
+          * leave the session sized for the wrong input. */
+         session->session->prepare(rt::build_preparation_request(task_request));
+ 
++        const rt::StepHook hook = [session](int64_t step) {
++            return session->step_callback != nullptr && session->step_callback(step, session->step_user_data) != 0;
++        };
++        const rt::ScopedStepHook scoped(session->step_callback != nullptr ? &hook : nullptr);
+         auto handle = std::make_unique<audiocpp_result>();
+         handle->result = session->offline().run(task_request);
+         *out_result = handle.release();
+diff --git a/src/models/higgs_audio_tts/generator.cpp b/src/models/higgs_audio_tts/generator.cpp
+index ca6c93ba..719fde3e 100644
+--- a/src/models/higgs_audio_tts/generator.cpp
++++ b/src/models/higgs_audio_tts/generator.cpp
+@@ -1,9 +1,11 @@
++// Modified by Subtitld: calls engine::runtime::report_step once per generated audio frame.
+ #include "engine/models/higgs_audio_tts/generator.h"
+ 
+ #include "engine/framework/debug/profiler.h"
+ #include "engine/framework/debug/trace.h"
+ #include "engine/framework/runtime/kv_cache.h"
+ #include "engine/framework/runtime/options.h"
++#include "engine/framework/runtime/step_hook.h"
+ #include "engine/framework/sampling/torch_random.h"
+ #include "engine/models/higgs_audio_tts/codebooks.h"
+ 
+@@ -513,6 +515,7 @@ HiggsGenerationResult HiggsGenerator::generate_once(
+     HiggsARDecodeTiming decode_timing_total;
+     decode_graph_->begin_decode_run();
+     while (!state.generation_done && result.delayed_frames < request.options.max_tokens) {
++        engine::runtime::report_step(result.delayed_frames);
+         if (ar_kv_cache_->valid_steps() >= ar_kv_cache_->cache_steps()) {
+             decode_timing_total.add(decode_graph_->timing());
+             const int64_t grown_cache_steps =

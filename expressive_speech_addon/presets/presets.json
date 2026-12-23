@@ -1,0 +1,77 @@
+{
+ "model": "audio-cpp/audio.cpp-gguf@11e3c47bb075d56ca5ecce2a71efd10a912188a9/Higgs-Audio-v3-TTS-4B-GGUF/higgs-audio-v3-tts-4b-q8_0.gguf",
+ "presets": [
+  {
+   "id": "expressive-en-woman-1",
+   "display_name": "English woman 1",
+   "language": "en",
+   "clip": "en-woman-1.wav",
+   "text": "Good morning. Today we have a long road ahead of us, so it would be wise to set off early, before the rain begins.",
+   "seed": 8,
+   "f0_hz": 231
+  },
+  {
+   "id": "expressive-en-woman-2",
+   "display_name": "English woman 2",
+   "language": "en",
+   "clip": "en-woman-2.wav",
+   "text": "Good morning. Today we have a long road ahead of us, so it would be wise to set off early, before the rain begins.",
+   "seed": 4,
+   "f0_hz": 195
+  },
+  {
+   "id": "expressive-en-man-1",
+   "display_name": "English man 1",
+   "language": "en",
+   "clip": "en-man-1.wav",
+   "text": "Good morning. Today we have a long road ahead of us, so it would be wise to set off early, before the rain begins.",
+   "seed": 31,
+   "f0_hz": 121
+  },
+  {
+   "id": "expressive-en-man-2",
+   "display_name": "English man 2",
+   "language": "en",
+   "clip": "en-man-2.wav",
+   "text": "Good morning. Today we have a long road ahead of us, so it would be wise to set off early, before the rain begins.",
+   "seed": 11,
+   "f0_hz": 133
+  },
+  {
+   "id": "expressive-es-woman-1",
+   "display_name": "Spanish woman 1",
+   "language": "es",
+   "clip": "es-woman-1.wav",
+   "text": "Buenos días. Hoy tenemos un largo camino por delante, así que sería mejor salir temprano, antes de que empiece a llover.",
+   "seed": 5,
+   "f0_hz": 220
+  },
+  {
+   "id": "expressive-es-man-1",
+   "display_name": "Spanish man 1",
+   "language": "es",
+   "clip": "es-man-1.wav",
+   "text": "Buenos días. Hoy tenemos un largo camino por delante, así que sería mejor salir temprano, antes de que empiece a llover.",
+   "seed": 6,
+   "f0_hz": 117
+  },
+  {
+   "id": "expressive-zh-woman-1",
+   "display_name": "Mandarin woman 1",
+   "language": "zh",
+   "clip": "zh-woman-1.wav",
+   "text": "早上好。今天我们还有很长的路要走，所以最好早点出发，趁着还没下雨。",
+   "seed": 1,
+   "f0_hz": 254
+  },
+  {
+   "id": "expressive-zh-man-1",
+   "display_name": "Mandarin man 1",
+   "language": "zh",
+   "clip": "zh-man-1.wav",
+   "text": "早上好。今天我们还有很长的路要走，所以最好早点出发，趁着还没下雨。",
+   "seed": 2,
+   "f0_hz": 138
+  }
+ ]
+}

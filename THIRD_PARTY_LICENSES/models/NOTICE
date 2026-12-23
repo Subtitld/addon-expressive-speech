@@ -1,0 +1,10 @@
+Boson Higgs TTS 3 is licensed under the Boson Higgs TTS 3 Research and Non-Commercial License, Copyright (c) Boson AI USA, Inc. All Rights Reserved.
+
+Built with Higgs TTS 3 licensed from Boson AI USA, Inc.
+
+This add-on (Subtitld's Expressive Speech) is derived from Higgs TTS 3,
+licensed from Boson AI USA, Inc. It does not ship the model: it downloads
+the GGUF conversion that the audio.cpp project made of it (8-bit, Q8_0),
+unchanged. The eight preset voice clips in the add-on are outputs that
+Higgs TTS 3 made from fixed sentences and seeds, with no reference
+recording. Neither Boson AI nor the audio.cpp project endorses this add-on.
