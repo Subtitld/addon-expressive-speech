@@ -51,8 +51,8 @@ passes them on. The full list is in the model's
   holds the file.
 - **Memory:** about 8 GB free; 5.1 GB for the model, and more for a moment while
   it studies a reference clip.
-- **Time:** about 4 seconds for each second of speech on one of GitHub's
-  4-CPU Linux machines, after a few seconds for each new voice.
+- **Time:** 4 to 10 seconds for each second of speech on GitHub's 4-CPU
+  Linux machines; the first line of each new voice takes longest.
 
 After the download nothing leaves the machine.
 
