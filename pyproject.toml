@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "subtitld-addon-expressive-speech"
-version = "26.12.1"
+version = "26.12.2"
 description = "Subtitld add-on: expressive text-to-speech and voice cloning in over 100 languages, built with Higgs TTS 3 licensed from Boson AI USA, Inc."
 readme = "README.md"
 license = { text = "Apache-2.0 (add-on); the model it downloads is under the Boson Higgs TTS 3 Research and Non-Commercial License" }
